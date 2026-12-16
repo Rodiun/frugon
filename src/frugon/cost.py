@@ -503,8 +503,12 @@ def _compute_span_bounds(
     ``span_days`` is the fractional-day span between the earliest and latest
     parseable timestamps and the two dates are ``YYYY-MM-DD`` strings.  Returns
     ``None`` when fewer than 2 parseable timestamps are found (no span to
-    report).  The earliest/latest are exactly the min/max the span is derived
-    from, so the disclosed dates and the disclosed span can never disagree.
+    report), or when the log mixes offset-aware and offset-naive timestamps:
+    those cannot be compared, and the repository has no convention for
+    interpreting naive timestamps in a specific timezone, so the span is
+    omitted instead of failing the analysis.  The earliest/latest are exactly
+    the min/max the span is derived from, so the disclosed dates and the
+    disclosed span can never disagree.
     """
     from datetime import datetime
 
@@ -519,6 +523,10 @@ def _compute_span_bounds(
                 pass
 
     if len(timestamps) < 2:
+        return None
+
+    aware = [ts for ts in timestamps if ts.tzinfo is not None and ts.utcoffset() is not None]
+    if 0 < len(aware) < len(timestamps):
         return None
 
     earliest = min(timestamps)

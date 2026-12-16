@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import pathlib
 from unittest.mock import MagicMock, patch
 
@@ -374,6 +375,35 @@ def test_analyze_demo_sample_disclosure(monkeypatch: pytest.MonkeyPatch) -> None
     assert "This is bundled sample data" in flat
     assert "fixed demo candidate set" not in flat
     assert "your own logs" in flat
+
+
+def test_analyze_mixed_aware_and_naive_timestamps_exits_zero(
+    tmp_path: pathlib.Path,
+) -> None:
+    """A log mixing Z and offset-naive timestamps completes instead of raising TypeError."""
+    log_path = tmp_path / "mixed-tz.jsonl"
+    records = [
+        {
+            "model": "gpt-4o",
+            "usage": {"prompt_tokens": 100, "completion_tokens": 50},
+            "timestamp": "2026-01-01T00:00:00Z",
+        },
+        {
+            "model": "gpt-4o",
+            "usage": {"prompt_tokens": 100, "completion_tokens": 50},
+            "timestamp": "2026-01-02T00:00:00",
+        },
+    ]
+    log_path.write_text(
+        "\n".join(json.dumps(record) for record in records) + "\n",
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(
+        app, ["analyze", str(log_path), "--no-progress"], catch_exceptions=False
+    )
+
+    assert result.exit_code == 0, f"exited {result.exit_code}: {result.output}"
 
 
 def test_analyze_explicit_candidates_no_demo_disclosure(
