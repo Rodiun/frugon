@@ -274,6 +274,66 @@ class TestMonthlyExtrapolation:
         assert result.observed_span_start == "2026-01-01"
         assert result.observed_span_end == "2026-01-03"
 
+    def test_mixed_aware_and_naive_timestamps_omit_span(self, tmp_path: Path) -> None:
+        """Arrange: one offset-aware (Z) and one offset-naive timestamp.
+        Act: analyze_logs without window_days.
+        Assert: no TypeError; span projection is omitted, not invented.
+        """
+        records = [
+            {
+                "model": "gpt-4o",
+                "timestamp": "2026-01-01T00:00:00Z",
+                "request": {"messages": [{"role": "user", "content": "first"}]},
+                "response": {"choices": [{"message": {"role": "assistant", "content": "a"}}]},
+                "usage": {"prompt_tokens": 5, "completion_tokens": 1},
+            },
+            {
+                "model": "gpt-4o",
+                "timestamp": "2026-01-02T00:00:00",
+                "request": {"messages": [{"role": "user", "content": "second"}]},
+                "response": {"choices": [{"message": {"role": "assistant", "content": "b"}}]},
+                "usage": {"prompt_tokens": 5, "completion_tokens": 1},
+            },
+        ]
+        path = _write_jsonl(records, tmp_path)
+
+        result = analyze_logs(path)
+
+        assert result.window_days is None
+        assert result.observed_span_days is None
+        assert result.observed_span_start is None
+        assert result.observed_span_end is None
+
+    def test_naive_timestamps_only_still_compute_span(self, tmp_path: Path) -> None:
+        """Arrange: two offset-naive timestamps 2 days apart.
+        Act: analyze_logs without window_days.
+        Assert: naive-only logs keep their span projection.
+        """
+        records = [
+            {
+                "model": "gpt-4o",
+                "timestamp": "2026-01-01T00:00:00",
+                "request": {"messages": [{"role": "user", "content": "first"}]},
+                "response": {"choices": [{"message": {"role": "assistant", "content": "a"}}]},
+                "usage": {"prompt_tokens": 5, "completion_tokens": 1},
+            },
+            {
+                "model": "gpt-4o",
+                "timestamp": "2026-01-03T00:00:00",
+                "request": {"messages": [{"role": "user", "content": "second"}]},
+                "response": {"choices": [{"message": {"role": "assistant", "content": "b"}}]},
+                "usage": {"prompt_tokens": 5, "completion_tokens": 1},
+            },
+        ]
+        path = _write_jsonl(records, tmp_path)
+
+        result = analyze_logs(path)
+
+        assert result.observed_span_days is not None
+        assert abs(result.observed_span_days - 2.0) < 0.01
+        assert result.observed_span_start == "2026-01-01"
+        assert result.observed_span_end == "2026-01-03"
+
     def test_no_timestamps_no_window_no_projection(self, tmp_path: Path) -> None:
         """Arrange: records with NO timestamps, no --window.
         Act: analyze_logs without window_days.
